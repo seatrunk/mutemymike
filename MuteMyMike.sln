@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MuteMyMike", "MuteMyMike\MuteMyMike.csproj", "{8828782F-30DC-44EC-8A4D-6EA5588B82EE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MuteMyMike.Mac", "MuteMyMike.Mac\MuteMyMike.Mac.csproj", "{34BA4634-53EF-4B8B-8DF4-D5D8F1C80E1D}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{8828782F-30DC-44EC-8A4D-6EA5588B82EE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8828782F-30DC-44EC-8A4D-6EA5588B82EE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8828782F-30DC-44EC-8A4D-6EA5588B82EE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8828782F-30DC-44EC-8A4D-6EA5588B82EE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{34BA4634-53EF-4B8B-8DF4-D5D8F1C80E1D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{34BA4634-53EF-4B8B-8DF4-D5D8F1C80E1D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{34BA4634-53EF-4B8B-8DF4-D5D8F1C80E1D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{34BA4634-53EF-4B8B-8DF4-D5D8F1C80E1D}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

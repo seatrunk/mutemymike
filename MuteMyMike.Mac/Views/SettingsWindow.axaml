@@ -1,0 +1,132 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MuteMyMike.Mac.Views.SettingsWindow"
+        Title="MuteMyMike"
+        Width="440"
+        Height="560"
+        MinWidth="400"
+        MinHeight="500"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B1220"
+        CanResize="True">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom"
+            Padding="28,16"
+            BorderBrush="#1E293B"
+            BorderThickness="0,1,0,0"
+            Background="#0A101C">
+      <Button Content="Close"
+              HorizontalAlignment="Right"
+              Padding="18,8"
+              Click="Close_Click" />
+    </Border>
+
+    <ScrollViewer Padding="28,24">
+      <StackPanel Spacing="14">
+        <TextBlock Text="MuteMyMike"
+                   FontSize="28"
+                   FontWeight="Bold"
+                   Foreground="#F8FAFC" />
+        <TextBlock Text="Hold your key to talk. Release to mute."
+                   FontSize="14"
+                   Foreground="#94A3B8"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,10" />
+
+        <Border Background="#151C2C" CornerRadius="14" Padding="18">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Push-to-talk key" FontWeight="SemiBold" Foreground="#E2E8F0" />
+            <TextBlock Text="Click the field, then press the key you want to hold."
+                       FontSize="12"
+                       Foreground="#64748B"
+                       TextWrapping="Wrap" />
+            <Border x:Name="HotkeyChrome"
+                    Background="#0B1220"
+                    BorderBrush="#1E293B"
+                    BorderThickness="1.5"
+                    CornerRadius="10"
+                    Padding="14,12">
+              <Panel>
+                <TextBlock x:Name="HotkeyDisplay"
+                           Text="Right Control"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="#2DD4BF"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="HotkeyHint"
+                           Text="Press a key…"
+                           FontSize="14"
+                           Foreground="#64748B"
+                           IsVisible="False"
+                           VerticalAlignment="Center" />
+              </Panel>
+            </Border>
+            <TextBlock x:Name="HotkeyError"
+                       FontSize="12"
+                       Foreground="#F87171"
+                       TextWrapping="Wrap"
+                       IsVisible="False" />
+          </StackPanel>
+        </Border>
+
+        <Border Background="#151C2C" CornerRadius="14" Padding="18">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Margin="0,0,16,0">
+              <TextBlock Text="Only when Chrome is running" FontWeight="SemiBold" Foreground="#E2E8F0" />
+              <TextBlock Text="PTT stays locked muted unless Chrome/Chromium is open (not Meet-specific)."
+                         FontSize="12"
+                         Foreground="#64748B"
+                         TextWrapping="Wrap"
+                         Margin="0,4,0,0" />
+            </StackPanel>
+            <ToggleSwitch x:Name="ChromeGateToggle" Grid.Column="1" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <Border Background="#151C2C" CornerRadius="14" Padding="18">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Margin="0,0,16,0">
+              <TextBlock Text="Launch at login" FontWeight="SemiBold" Foreground="#E2E8F0" />
+              <TextBlock Text="Start muted and ready for meetings."
+                         FontSize="12"
+                         Foreground="#64748B"
+                         TextWrapping="Wrap"
+                         Margin="0,4,0,0" />
+            </StackPanel>
+            <ToggleSwitch x:Name="StartupToggle" Grid.Column="1" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <Border Background="#151C2C" CornerRadius="14" Padding="18">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Margin="0,0,16,0">
+                <TextBlock Text="Status pill" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                <TextBlock Text="Floating muted / live indicator."
+                           FontSize="12"
+                           Foreground="#64748B"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,0" />
+              </StackPanel>
+              <ToggleSwitch x:Name="OverlayToggle" Grid.Column="1" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="Corner" FontSize="12" Foreground="#64748B" />
+            <ComboBox x:Name="CornerCombo" SelectedIndex="3">
+              <ComboBoxItem Content="Top left" Tag="TopLeft" />
+              <ComboBoxItem Content="Top right" Tag="TopRight" />
+              <ComboBoxItem Content="Bottom left" Tag="BottomLeft" />
+              <ComboBoxItem Content="Bottom right" Tag="BottomRight" />
+            </ComboBox>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="Grant Accessibility permission so the PTT key works while Chrome is focused. System Settings → Privacy &amp; Security → Accessibility."
+                   FontSize="11"
+                   Foreground="#64748B"
+                   TextWrapping="Wrap"
+                   Margin="2,4,0,0" />
+        <TextBlock x:Name="VersionText" FontSize="11" Foreground="#475569" Margin="2,0,0,0" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

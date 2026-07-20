@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build solution
+        run: dotnet build MuteMyMike.sln -c Release --verbosity minimal
+      - name: Publish Windows
+        run: >
+          dotnet publish MuteMyMike/MuteMyMike.csproj -c Release -r win-x64
+          --self-contained false -p:PublishSingleFile=true -o artifacts/win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MuteMyMike-win-x64
+          path: artifacts/win-x64/MuteMyMike.exe
+
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build Mac project
+        run: dotnet build MuteMyMike.Mac/MuteMyMike.Mac.csproj -c Release --verbosity minimal
+      - name: Publish macOS arm64
+        run: >
+          dotnet publish MuteMyMike.Mac/MuteMyMike.Mac.csproj -c Release -r osx-arm64
+          --self-contained true -p:PublishSingleFile=true -o artifacts/osx-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MuteMyMike-osx-arm64
+          path: artifacts/osx-arm64/MuteMyMike

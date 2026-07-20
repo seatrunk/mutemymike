@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MuteMyMike.Mac.Views.StatusOverlay"
+        Title="MuteMyMike"
+        Width="180"
+        Height="52"
+        WindowDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        CanResize="False"
+        Focusable="False"
+        IsHitTestVisible="False">
+  <Border x:Name="Pill"
+          IsHitTestVisible="False"
+          CornerRadius="26"
+          Padding="16,12"
+          Opacity="0"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          Background="#F2121828"
+          BoxShadow="0 0 20 0 #73000000">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+      <Ellipse x:Name="StatusDot"
+               Width="11"
+               Height="11"
+               VerticalAlignment="Center"
+               Fill="#94A3B8" />
+      <TextBlock x:Name="StatusText"
+                 Text="Mic off"
+                 FontSize="15"
+                 FontWeight="SemiBold"
+                 Foreground="#E2E8F0"
+                 VerticalAlignment="Center" />
+    </StackPanel>
+  </Border>
+</Window>
