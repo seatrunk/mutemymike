@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach packages to (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publish Windows
+        run: >
+          dotnet publish MuteMyMike/MuteMyMike.csproj -c Release -r win-x64
+          --self-contained false -p:PublishSingleFile=true -o artifacts/win-x64
+      - name: Zip Windows package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path artifacts/win-x64/MuteMyMike.exe -DestinationPath artifacts/MuteMyMike-win-x64.zip -Force
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          gh release upload $tag artifacts/MuteMyMike-win-x64.zip --clobber --repo ${{ github.repository }}
+
+  release-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Package macOS app
+        run: |
+          chmod +x publish-mac.sh
+          ./publish-mac.sh
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          gh release upload "$TAG" \
+            publish/dist/MuteMyMike-macos-arm64.zip \
+            publish/dist/MuteMyMike-macos-arm64.dmg \
+            --clobber --repo "${{ github.repository }}"

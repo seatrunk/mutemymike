@@ -21,10 +21,13 @@ Windows publish:
 dotnet publish MuteMyMike\MuteMyMike.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
 ```
 
-macOS publish (on a Mac):
+macOS install-ready package (on a Mac):
 
 ```bash
 ./publish-mac.sh
+# → publish/MuteMyMike.app
+# → publish/dist/MuteMyMike-macos-arm64.zip
+# → publish/dist/MuteMyMike-macos-arm64.dmg
 ```
 
 ## Project layout

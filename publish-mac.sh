@@ -1,38 +1,117 @@
 #!/usr/bin/env bash
+# Build an install-ready MuteMyMike.app for Apple Silicon and package ZIP (+ DMG).
+# Run on macOS 13+ with the .NET 8 SDK.
 set -euo pipefail
-
-# Build MuteMyMike as a self-contained Apple Silicon (.app) bundle.
-# Run this on a Mac with the .NET 8 SDK installed.
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 PROJ="$ROOT/MuteMyMike.Mac/MuteMyMike.Mac.csproj"
+VERSION="$(grep -E '<Version>' "$PROJ" | sed -E 's/.*<Version>([^<]+)<\/Version>.*/\1/' | head -1)"
+VERSION="${VERSION:-1.0.0}"
+
 OUT="$ROOT/publish/osx-arm64"
 APP="$ROOT/publish/MuteMyMike.app"
+DIST="$ROOT/publish/dist"
+ZIP="$DIST/MuteMyMike-macos-arm64.zip"
+DMG="$DIST/MuteMyMike-macos-arm64.dmg"
+STAGE="$DIST/stage"
 
-echo "Publishing for osx-arm64..."
+echo "==> Publishing MuteMyMike $VERSION for osx-arm64..."
+rm -rf "$OUT" "$APP" "$DIST"
+mkdir -p "$OUT" "$DIST"
+
 dotnet publish "$PROJ" -c Release -r osx-arm64 --self-contained true \
   -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:DebugType=None \
+  -p:DebugSymbols=false \
   -o "$OUT"
 
-echo "Creating MuteMyMike.app..."
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-mkdir -p "$APP/Contents/Resources"
-
+echo "==> Assembling MuteMyMike.app..."
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$OUT/MuteMyMike" "$APP/Contents/MacOS/MuteMyMike"
 chmod +x "$APP/Contents/MacOS/MuteMyMike"
 cp "$ROOT/MuteMyMike.Mac/Resources/Info.plist" "$APP/Contents/Info.plist"
 
-# Copy companion files if present (non-single-file leftovers)
-if compgen -G "$OUT/*" > /dev/null; then
-  # Keep executable primary; ignore pdb/json
-  true
+# Optional AppIcon.icns from Assets/muted.png (tray-sized; upscaled for Finder).
+ICON_SRC="$ROOT/MuteMyMike.Mac/Assets/muted.png"
+if [[ -f "$ICON_SRC" ]] && command -v sips >/dev/null && command -v iconutil >/dev/null; then
+  ICONSET="$(mktemp -d)/AppIcon.iconset"
+  mkdir -p "$ICONSET"
+  for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" "$ICON_SRC" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+    double=$((size * 2))
+    sips -z "$double" "$double" "$ICON_SRC" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+  /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFile string AppIcon' "$APP/Contents/Info.plist" 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c 'Set :CFBundleIconFile AppIcon' "$APP/Contents/Info.plist"
+  rm -rf "$(dirname "$ICONSET")"
+  echo "    AppIcon.icns embedded"
 fi
 
-echo "Done: $APP"
+echo "==> Ad-hoc codesign (unsigned distribution; notarization still requires a Developer ID)..."
+if command -v codesign >/dev/null; then
+  codesign --force --deep --sign - "$APP" 2>/dev/null || \
+    codesign --force --sign - "$APP/Contents/MacOS/MuteMyMike"
+  codesign --verify --verbose=2 "$APP" || true
+fi
+
+cat > "$DIST/FIRST_RUN.txt" <<EOF
+MuteMyMike ${VERSION} — macOS Apple Silicon
+==========================================
+
+Install
+  1. Drag MuteMyMike.app to Applications (or leave it anywhere).
+  2. Open it once. If macOS blocks it (unsigned download):
+       • Right-click MuteMyMike.app → Open → Open
+       • Or run:  xattr -cr /Applications/MuteMyMike.app
+  3. System Settings → Privacy & Security → Accessibility → enable MuteMyMike.
+  4. Hold Right Control to talk (change in Settings from the menu bar icon).
+
+Notes
+  • Apple Silicon (arm64) only — macOS 13+
+  • Mutes the default microphone input for all apps on that device
+  • Config/logs: ~/Library/Application Support/MuteMyMike/
+EOF
+
+echo "==> Creating ZIP..."
+mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/MuteMyMike.app"
+cp "$DIST/FIRST_RUN.txt" "$STAGE/FIRST_RUN.txt"
+# Archive contents (not the stage folder) so unzip yields MuteMyMike.app + FIRST_RUN.txt.
+(
+  cd "$STAGE"
+  if command -v ditto >/dev/null; then
+    # Zip .app with macOS metadata, then add the readme beside it.
+    ditto -c -k --sequesterRsrc --keepParent MuteMyMike.app "$ZIP"
+    zip -q "$ZIP" FIRST_RUN.txt
+  else
+    zip -qry "$ZIP" MuteMyMike.app FIRST_RUN.txt
+  fi
+)
+
+if command -v hdiutil >/dev/null; then
+  echo "==> Creating DMG..."
+  DMG_ROOT="$DIST/dmgroot"
+  rm -rf "$DMG_ROOT"
+  mkdir -p "$DMG_ROOT"
+  cp -R "$APP" "$DMG_ROOT/MuteMyMike.app"
+  cp "$DIST/FIRST_RUN.txt" "$DMG_ROOT/FIRST_RUN.txt"
+  ln -s /Applications "$DMG_ROOT/Applications"
+  hdiutil create \
+    -volname "MuteMyMike $VERSION" \
+    -srcfolder "$DMG_ROOT" \
+    -ov -format UDZO \
+    "$DMG"
+  rm -rf "$DMG_ROOT"
+fi
+
+rm -rf "$STAGE"
+
 echo ""
-echo "First run:"
-echo "  1) open \"$APP\""
-echo "  2) System Settings → Privacy & Security → Accessibility → enable MuteMyMike"
-echo "  3) Hold Right Control to talk (remappable in Settings)"
+echo "Done."
+echo "  App:  $APP"
+echo "  ZIP:  $ZIP"
+[[ -f "$DMG" ]] && echo "  DMG:  $DMG"
+echo ""
+echo "Distribute the ZIP (or DMG). Recipients: drag to Applications, then grant Accessibility."

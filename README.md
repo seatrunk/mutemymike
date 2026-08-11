@@ -18,7 +18,7 @@ See **[Releases](https://github.com/witmondcal-maker/mutemymike/releases/tag/v1.
 | Platform | Artifact | Notes |
 |----------|----------|--------|
 | Windows 10/11 x64 | `MuteMyMike-win-x64.zip` | Needs [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) |
-| macOS Apple Silicon | Build from source (`publish-mac.sh`) | Accessibility permission required; notarized binary planned |
+| macOS 13+ Apple Silicon | `MuteMyMike-macos-arm64.zip` (or `.dmg`) | Drag to Applications; Accessibility permission required |
 
 ---
 
@@ -49,15 +49,11 @@ Config / logs: `%AppData%\MuteMyMike\`
 
 ### macOS (Apple Silicon)
 
-```bash
-git clone https://github.com/witmondcal-maker/mutemymike.git
-cd mutemymike
-chmod +x publish-mac.sh
-./publish-mac.sh
-open publish/MuteMyMike.app
-```
-
-Then: **System Settings → Privacy & Security → Accessibility → enable MuteMyMike**.
+1. Download `MuteMyMike-macos-arm64.zip` (or the `.dmg`) from the latest release.
+2. Drag **MuteMyMike.app** into **Applications**.
+3. Open it. If Gatekeeper blocks the unsigned build: right-click → **Open**, or run `xattr -cr /Applications/MuteMyMike.app`.
+4. **System Settings → Privacy & Security → Accessibility → enable MuteMyMike**.
+5. Hold **Right Control** to talk (change in Settings from the menu bar icon).
 
 Config / logs: `~/Library/Application Support/MuteMyMike/`
 
@@ -72,7 +68,7 @@ dotnet build MuteMyMike.sln -c Release
 | Target | Command |
 |--------|---------|
 | Windows publish | `dotnet publish MuteMyMike/MuteMyMike.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish` |
-| macOS publish | `./publish-mac.sh` (on a Mac) |
+| macOS package | `./publish-mac.sh` (on a Mac) → `publish/dist/MuteMyMike-macos-arm64.zip` |
 
 Details: [CONTRIBUTING.md](CONTRIBUTING.md)
 

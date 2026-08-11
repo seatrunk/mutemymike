@@ -5,8 +5,8 @@ Ideas for after **v1.0.0**. Order is a suggestion, not a commitment.
 ## Near term
 
 - [ ] Signed Windows release (Authenticode) to reduce SmartScreen prompts
-- [ ] Notarized / signed macOS `.app` for Gatekeeper
-- [ ] GitHub Actions: build Windows on `windows-latest`, macOS arm64 on `macos-14`
+- [ ] Notarized / signed macOS `.app` for Gatekeeper (ZIP/DMG packaging already ships)
+- [x] GitHub Actions: build Windows on `windows-latest`, macOS arm64 on `macos-14`
 - [ ] In-app “Open log folder” / “Copy diagnostics” for support
 - [ ] Toggle-mute mode alongside push-to-talk
 

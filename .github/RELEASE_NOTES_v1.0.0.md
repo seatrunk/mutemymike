@@ -10,15 +10,16 @@ First public release of **MuteMyMike** — Chrome-focused push-to-talk for work 
 - Settings: hotkey, Chrome/Edge gate, launch at startup
 - Requires [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-**macOS Apple Silicon**
-- Build from source with `./publish-mac.sh` (signed/notarized binary planned)
+**macOS Apple Silicon** (`MuteMyMike-macos-arm64.zip` / `.dmg`)
+- Menu-bar `.app` — drag to Applications
 - Grant **Accessibility** so PTT works while Chrome is focused
+- Unsigned ad-hoc build (Gatekeeper: right-click → Open, or `xattr -cr`); Developer ID notarization planned
 
-### Getting started (Windows)
+### Getting started
 
-1. Unzip
-2. Run `MuteMyMike.exe`
-3. Hold **Right Ctrl** to talk (change in Settings)
+**Windows:** unzip → run `MuteMyMike.exe` → hold **Right Ctrl**
+
+**macOS:** unzip or open DMG → drag to Applications → open once → enable Accessibility → hold **Right Control**
 
 ### Notes
 
