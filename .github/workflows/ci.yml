@@ -94,7 +94,7 @@ jobs:
             ! mmm_parse_combo "CTRL+" 2>/dev/null
             mmm_ensure_config
             mmm_write_binding_block Control_R
-            grep -Fq 'o.bind("CTRL + Control_R", "MuteMyMike: release to mute"' "$MMM_BINDINGS_FILE"
+            grep -Fq "o.bind(\"CTRL + Control_R\", \"MuteMyMike: release to mute\"" "$MMM_BINDINGS_FILE"
             luac -p "$MMM_BINDINGS_FILE"
             mmm_remove_binding_block
             ! grep -Fq -- "$MMM_MARKER_BEGIN" "$MMM_BINDINGS_FILE"
