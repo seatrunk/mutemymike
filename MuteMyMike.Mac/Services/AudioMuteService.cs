@@ -238,7 +238,7 @@ public sealed class AudioMuteService : IDisposable
         }
 
         var address = MuteAddress();
-        if (CoreAudioNative.AudioObjectHasProperty(_deviceId, ref address) == 0)
+        if (!CoreAudioNative.AudioObjectHasProperty(_deviceId, ref address))
         {
             return false;
         }
@@ -271,7 +271,7 @@ public sealed class AudioMuteService : IDisposable
         }
 
         var address = MuteAddress();
-        if (CoreAudioNative.AudioObjectHasProperty(_deviceId, ref address) == 0)
+        if (!CoreAudioNative.AudioObjectHasProperty(_deviceId, ref address))
         {
             _log.Warn("Input device does not support mute property");
             return false;

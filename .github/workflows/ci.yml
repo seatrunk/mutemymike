@@ -48,3 +48,43 @@ jobs:
             publish/dist/MuteMyMike-macos-arm64.zip
             publish/dist/MuteMyMike-macos-arm64.dmg
             publish/dist/FIRST_RUN.txt
+
+  validate-omarchy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq lua5.4
+          sudo ln -sf "$(command -v luac5.4)" /usr/local/bin/luac
+      - name: Shell syntax
+        run: |
+          bash -n MuteMyMike.Omarchy/lib/common.sh
+          bash -n MuteMyMike.Omarchy/bin/mutemymike
+          bash -n MuteMyMike.Omarchy/bin/ptt-watchdog
+          bash -n MuteMyMike.Omarchy/install.sh
+          bash -n MuteMyMike.Omarchy/uninstall.sh
+      - name: Manifest JSON
+        run: jq empty MuteMyMike.Omarchy/manifest.json
+      - name: Offline helper tests
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          HOME="$tmp/home" \
+          XDG_CONFIG_HOME="$tmp/config" \
+          XDG_STATE_HOME="$tmp/state" \
+          bash -c '
+            set -euo pipefail
+            source MuteMyMike.Omarchy/lib/common.sh
+            mmm_parse_combo "SUPER + SHIFT + M"
+            [[ $MMM_COMBO == "SUPER + SHIFT + M" ]]
+            [[ $MMM_COMBO_MODMASK == 65 ]]
+            ! mmm_parse_combo "CTRL + CTRL + M" 2>/dev/null
+            ! mmm_parse_combo "CTRL+" 2>/dev/null
+            mmm_ensure_config
+            mmm_write_binding_block Control_R
+            luac -p "$MMM_BINDINGS_FILE"
+            mmm_remove_binding_block
+            ! grep -Fq -- "$MMM_MARKER_BEGIN" "$MMM_BINDINGS_FILE"
+          '

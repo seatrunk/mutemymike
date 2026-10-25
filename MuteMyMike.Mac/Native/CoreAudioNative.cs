@@ -7,11 +7,53 @@ internal static class CoreAudioNative
     public const string CoreAudio = "/System/Library/Frameworks/CoreAudio.framework/CoreAudio";
 
     public const uint kAudioObjectSystemObject = 1;
-    public const uint kAudioHardwarePropertyDefaultInputDevice = 0x64696e53; // 'dInS'
-    public const uint kAudioDevicePropertyMute = 0x6d757465; // 'mute'
-    public const uint kAudioObjectPropertyScopeGlobal = 0x676c6f62; // 'glob'
-    public const uint kAudioObjectPropertyScopeInput = 0x696e7074; // 'inpt'
+
+    // CoreAudio property selectors are four-character codes. Declare each one
+    // as the literal from AudioHardware.h and let FourCC encode it: a
+    // hand-written hex literal is easy to mistype into a valid-looking but
+    // unknown property, which CoreAudio reports only as a generic failure.
+    // (1.0.0 shipped 0x64696E53, 'dinS', instead of 'dIn ', so the default
+    // input device was never bound and the mic never muted.)
+    public static readonly uint kAudioHardwarePropertyDefaultInputDevice = FourCC("dIn ");
+    public static readonly uint kAudioDevicePropertyMute = FourCC("mute");
+    public static readonly uint kAudioObjectPropertyScopeGlobal = FourCC("glob");
+    public static readonly uint kAudioObjectPropertyScopeInput = FourCC("inpt");
     public const uint kAudioObjectPropertyElementMain = 0;
+
+    /// <summary>Encodes a four-character code (big-endian, as CoreAudio expects).</summary>
+    private static uint FourCC(string code)
+    {
+        if (code.Length != 4)
+        {
+            throw new ArgumentException($"CoreAudio selector must be 4 characters, got \"{code}\".", nameof(code));
+        }
+
+        return ((uint)code[0] << 24)
+             | ((uint)code[1] << 16)
+             | ((uint)code[2] << 8)
+             | code[3];
+    }
+
+    static CoreAudioNative()
+    {
+        // CoreAudio does not reject an unknown selector; it just reports the
+        // property as missing, so a mistyped code stays invisible until the
+        // microphone never mutes. Fail fast with a clear message instead.
+        // Expected values are from AudioHardware.h (macOS 15.5 SDK).
+        VerifySelector(kAudioHardwarePropertyDefaultInputDevice, 0x64496E20, "kAudioHardwarePropertyDefaultInputDevice");
+        VerifySelector(kAudioDevicePropertyMute, 0x6D757465, "kAudioDevicePropertyMute");
+        VerifySelector(kAudioObjectPropertyScopeGlobal, 0x676C6F62, "kAudioObjectPropertyScopeGlobal");
+        VerifySelector(kAudioObjectPropertyScopeInput, 0x696E7074, "kAudioObjectPropertyScopeInput");
+    }
+
+    private static void VerifySelector(uint actual, uint expected, string name)
+    {
+        if (actual != expected)
+        {
+            throw new InvalidOperationException(
+                $"CoreAudio selector {name} encoded as 0x{actual:X8}, expected 0x{expected:X8} from AudioHardware.h.");
+        }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct AudioObjectPropertyAddress
@@ -21,6 +63,7 @@ internal static class CoreAudioNative
         public uint Element;
     }
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate int AudioObjectPropertyListenerProc(
         uint objectId,
         uint numberAddresses,
@@ -46,8 +89,11 @@ internal static class CoreAudioNative
         uint inDataSize,
         IntPtr inData);
 
+    // AudioObjectHasProperty returns CoreAudio's Boolean (an unsigned byte),
+    // not an OSStatus int.
     [DllImport(CoreAudio)]
-    public static extern int AudioObjectHasProperty(
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool AudioObjectHasProperty(
         uint inObjectID,
         ref AudioObjectPropertyAddress inAddress);
 

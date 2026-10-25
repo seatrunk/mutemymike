@@ -1,0 +1,377 @@
+#!/usr/bin/env bash
+# MuteMyMike command line for Omarchy.
+#
+# The plugin does the audio work; this CLI talks to it over Omarchy shell IPC
+# and edits the two files an installer cannot safely guess: bindings.lua and
+# ~/.config/mutemymike/config.json.
+
+set -uo pipefail
+
+_mmm_source="${BASH_SOURCE[0]}"
+while [[ -L $_mmm_source ]]; do
+  _mmm_dir=$(cd -P "$(dirname -- "$_mmm_source")" && pwd)
+  _mmm_source=$(readlink -- "$_mmm_source")
+  [[ $_mmm_source != /* ]] && _mmm_source="$_mmm_dir/$_mmm_source"
+done
+MMM_BIN_DIR=$(cd -P "$(dirname -- "$_mmm_source")" && pwd)
+MMM_ROOT_DIR=$(cd -P "$MMM_BIN_DIR/.." && pwd)
+
+# shellcheck source=../lib/common.sh
+source "$MMM_ROOT_DIR/lib/common.sh"
+
+mmm_cli_usage() {
+  cat <<EOF
+$MMM_PLUGIN_NAME for Omarchy — hold a key to talk, release to mute.
+
+Usage:
+  mutemymike status [--json]     Show microphone, gate, and plugin state
+  mutemymike settings            Open the settings panel
+  mutemymike mute                Mute now and stop any push-to-talk
+  mutemymike ptt-down            Unmute for push-to-talk (used by the hotkey)
+  mutemymike ptt-up              Mute again (used by the hotkey)
+  mutemymike gate [on|off]       Show or set the browser gate
+  mutemymike overlay [on|off]    Show or set the status pill
+  mutemymike corner [CORNER]     Show or set the pill corner
+  mutemymike duration [MS]       Show or set the muted-pill duration (400-10000)
+  mutemymike bind "<KEY>"        Change the push-to-talk key
+  mutemymike unbind              Remove the push-to-talk key
+  mutemymike doctor              Diagnose the installation
+  mutemymike version             Print the plugin version
+  mutemymike help                Show this help
+
+Corner values: top-left, top-right, bottom-left, bottom-right
+Key examples:  Control_R, "SUPER + SHIFT + M", F9, "CTRL + ALT + space"
+
+The key binding lives in $MMM_BINDINGS_FILE
+Settings live in        $MMM_CONFIG_FILE
+EOF
+}
+
+mmm_cli_status() {
+  local raw=false
+  [[ ${1:-} == "--json" ]] && raw=true
+
+  mmm_require_plugin
+  local json
+  json=$(mmm_ipc status "") || exit 1
+
+  if $raw; then
+    printf '%s\n' "$json" | jq .
+    return 0
+  fi
+
+  printf '%s\n' "$json" | jq -r '
+    "MuteMyMike \(.version)",
+    "  Microphone : \(if .audioReady then .source else "no input device" end)",
+    "  State      : \(if .muted then "muted" else (if .pttActive then "live (talking)" else "live" end) end)",
+    "  Hotkey     : \(.hotkey // "unset")",
+    "  Gate       : \(if (.gate.enabled | not) then "off" elif .gate.blocked then "blocked" elif .gate.browserRunning then "allowed (\(.gate.browser))" else "waiting for a Chromium browser" end)",
+    "  Pill       : \(if .overlay.enabled then "\(.overlay.corner), \(.overlay.durationMs)ms" else "off" end)",
+    "  Fail-safe  : mutes after \(.failSafeHoldSeconds)s of a held key",
+    "  Screen     : \(if .screen == "" then "unknown" else .screen end)",
+    (if (.error // "") != "" then "  Error      : \(.error)" else empty end),
+    (if (.configError // "") != "" then "  Config     : \(.configError)" else empty end)
+  '
+}
+
+mmm_cli_gate() {
+  local action="${1:-}"
+  case "$action" in
+    "")
+      mmm_require_plugin
+      local before after waited=0 json
+      before=$(mmm_ipc status "" | jq -r '.gate.lastProbeMs // 0') || exit 1
+      mmm_ipc probeGate "" >/dev/null 2>&1 || true
+      while (( waited < 30 )); do
+        sleep 0.1
+        json=$(mmm_ipc status "") || exit 1
+        after=$(printf '%s' "$json" | jq -r '.gate.lastProbeMs // 0')
+        if [[ $after != "$before" && $after != "0" ]]; then
+          break
+        fi
+        waited=$((waited + 1))
+      done
+      printf '%s\n' "$json" | jq -r '
+        if .gate.enabled | not then "Browser gate: off"
+        elif .gate.browserRunning then "Browser gate: allowed — \(.gate.browser) is running"
+        else "Browser gate: blocked — no Chromium-family browser is running" end
+      '
+      ;;
+    on)
+      mmm_config_merge '{"browserGate":true}' || exit 1
+      mmm_info "Browser gate on."
+      ;;
+    off)
+      mmm_config_merge '{"browserGate":false}' || exit 1
+      mmm_info "Browser gate off."
+      ;;
+    *)
+      mmm_die "usage: mutemymike gate [on|off]"
+      ;;
+  esac
+}
+
+mmm_cli_overlay() {
+  local action="${1:-}"
+  case "$action" in
+    "")
+      mmm_require_plugin
+      local json
+      json=$(mmm_ipc status "") || exit 1
+      printf '%s\n' "$json" | jq -r '
+        if .overlay.enabled then "Status pill: on — \(.overlay.corner), \(.overlay.durationMs)ms after muting"
+        else "Status pill: off" end
+      '
+      ;;
+    on)
+      mmm_config_merge '{"showOverlay":true}' || exit 1
+      mmm_plugin_ready && mmm_ipc_quiet showOverlay
+      mmm_info "Status pill on."
+      ;;
+    off)
+      mmm_config_merge '{"showOverlay":false}' || exit 1
+      mmm_info "Status pill off."
+      ;;
+    *)
+      mmm_die "usage: mutemymike overlay [on|off]"
+      ;;
+  esac
+}
+
+mmm_cli_corner() {
+  local corner="${1:-}" valid="top-left top-right bottom-left bottom-right"
+  if [[ -z $corner ]]; then
+    printf '%s\n' "$(mmm_config_get overlayCorner)"
+    return 0
+  fi
+  [[ " $valid " == *" $corner "* ]] || mmm_die "corner must be one of: $valid"
+  mmm_config_merge "$(jq -cn --arg corner "$corner" '{overlayCorner: $corner}')" || exit 1
+  mmm_info "Pill corner set to $corner."
+}
+
+mmm_cli_duration() {
+  local duration="${1:-}"
+  if [[ -z $duration ]]; then
+    printf '%s\n' "$(mmm_config_get overlayDurationMs)"
+    return 0
+  fi
+  [[ $duration =~ ^[0-9]+$ ]] || mmm_die "duration must be a whole number of milliseconds"
+  if (( duration < 400 || duration > 10000 )); then
+    mmm_die "duration must be between 400 and 10000 milliseconds"
+  fi
+  mmm_config_merge "$(jq -cn --argjson duration "$duration" '{overlayDurationMs: $duration}')" || exit 1
+  mmm_info "Pill duration set to ${duration}ms."
+}
+
+mmm_cli_bind() {
+  local combo="${1:-}"
+  [[ -n $combo ]] || mmm_die 'usage: mutemymike bind "<key combination>"'
+
+  mmm_require_session
+  mmm_require_tools jq luac
+  mmm_parse_combo "$combo" || exit 1
+  local canonical="$MMM_COMBO" display="$MMM_COMBO_DISPLAY"
+
+  local conflicts
+  conflicts=$(mmm_binding_conflicts "$canonical" || true)
+  if [[ -n $conflicts ]]; then
+    mmm_warn "this key already has bindings; MuteMyMike will take precedence:"
+    printf '%s\n' "$conflicts" | sed 's/^/  - /' >&2
+  fi
+
+  local backup
+  mmm_write_binding_block "$canonical" || exit 1
+  backup="$MMM_LAST_BINDING_BACKUP"
+
+  if mmm_have hyprctl; then
+    if ! mmm_reload_hyprland || ! mmm_binding_active "$canonical"; then
+      if [[ -n $backup ]]; then
+        mmm_restore_backup "$backup" "$MMM_BINDINGS_FILE" && mmm_reload_hyprland >/dev/null 2>&1 || true
+      fi
+      mmm_die "Hyprland did not load the binding; restored the previous bindings.lua"
+    fi
+  else
+    mmm_warn "hyprctl not found; the binding will apply on the next Hyprland start"
+  fi
+
+  mmm_config_merge "$(jq -cn --arg hotkey "$canonical" --arg display "$display" \
+    '{hotkey: $hotkey, hotkeyDisplay: $display}')" || exit 1
+
+  mmm_log "Push-to-talk key set to $display."
+  mmm_info "Hold $display to talk, release to mute."
+  [[ -n $backup ]] && mmm_info "Previous bindings.lua: $backup"
+}
+
+mmm_cli_unbind() {
+  mmm_require_session
+  if ! mmm_has_block "$MMM_BINDINGS_FILE"; then
+    mmm_log "No MuteMyMike keybinding is installed."
+    return 0
+  fi
+
+  local backup
+  mmm_remove_binding_block || exit 1
+  backup="$MMM_LAST_BINDING_BACKUP"
+
+  if mmm_have hyprctl; then
+    mmm_reload_hyprland || mmm_warn "Hyprland reported an error while reloading"
+  fi
+
+  # Also stop a live PTT so the mic cannot stay open without a release key.
+  if mmm_plugin_ready; then mmm_ipc_quiet mute; fi
+
+  mmm_log "Push-to-talk key removed."
+  [[ -n $backup ]] && mmm_info "Previous bindings.lua: $backup"
+}
+
+mmm_cli_doctor() {
+  local failures=0 warnings=0
+  pass() { printf '  ok    %s\n' "$*"; }
+  warn() { printf '  warn  %s\n' "$*"; warnings=$((warnings + 1)); }
+  fail() { printf '  fail  %s\n' "$*"; failures=$((failures + 1)); }
+  section() { printf '\n%s\n' "$*"; }
+
+  section "Session"
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then pass "Hyprland session is active"; else fail "not inside a Hyprland session"; fi
+  if [[ ${XDG_SESSION_TYPE:-} == "wayland" ]]; then pass "Wayland session"; else warn "XDG_SESSION_TYPE is '${XDG_SESSION_TYPE:-unset}'"; fi
+  mmm_ensure_omarchy_env && pass "OMARCHY_PATH=$OMARCHY_PATH" || fail "OMARCHY_PATH is unset and no Omarchy install was found"
+
+  section "Tools"
+  local tool
+  for tool in hyprctl jq wpctl luac omarchy omarchy-shell quickshell; do
+    if mmm_have "$tool"; then pass "$tool found"; else fail "$tool is missing"; fi
+  done
+  if mmm_have omarchy-shell; then
+    if omarchy-shell shell ping >/dev/null 2>&1; then pass "omarchy-shell IPC responds"; else fail "omarchy-shell IPC is not responding"; fi
+  fi
+
+  section "Plugin"
+  if [[ -f $MMM_PLUGIN_DIR/manifest.json ]]; then pass "installed at $MMM_PLUGIN_DIR"; else fail "not installed at $MMM_PLUGIN_DIR"; fi
+  if [[ -x $MMM_PLUGIN_DIR/bin/ptt-watchdog ]]; then pass "fail-safe watchdog is executable"; else fail "fail-safe watchdog is missing or not executable"; fi
+  if [[ -f $MMM_SHELL_CONFIG ]] && jq -e --arg id "$MMM_PLUGIN_ID" 'any(.plugins[]?; .id == $id)' "$MMM_SHELL_CONFIG" >/dev/null 2>&1; then
+    pass "enabled in shell.json"
+  else
+    fail "not enabled in $MMM_SHELL_CONFIG"
+  fi
+  if mmm_plugin_ready; then
+    pass "plugin IPC target responds"
+    local json
+    json=$(mmm_ipc status "" 2>/dev/null || true)
+    if [[ -n $json ]]; then
+      if [[ $(printf '%s' "$json" | jq -r '.audioReady') == "true" ]]; then
+        pass "microphone: $(printf '%s' "$json" | jq -r '.source')"
+      else
+        fail "no input device is available"
+      fi
+      if [[ $(printf '%s' "$json" | jq -r '.muted') == "true" ]]; then
+        pass "microphone is muted"
+      else
+        warn "microphone is live"
+      fi
+    fi
+  else
+    fail "plugin IPC is not responding"
+  fi
+  if mmm_have wpctl; then
+    if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q '\[MUTED\]'; then
+      pass "WirePlumber reports the default source muted"
+    else
+      warn "WirePlumber reports the default source live"
+    fi
+  fi
+
+  section "Configuration"
+  if [[ -f $MMM_CONFIG_FILE ]]; then
+    if mmm_config_valid; then pass "$MMM_CONFIG_FILE is valid JSON"; else fail "$MMM_CONFIG_FILE is not valid JSON"; fi
+  else
+    warn "no config yet; defaults will be used"
+  fi
+
+  section "Keybinding"
+  if mmm_have hyprctl; then
+    if mmm_has_block "$MMM_BINDINGS_FILE"; then
+      pass "block present in $MMM_BINDINGS_FILE"
+      if luac -p "$MMM_BINDINGS_FILE" >/dev/null 2>&1; then pass "bindings.lua passes the Lua syntax check"; else fail "bindings.lua has a Lua syntax error"; fi
+      local combo
+      combo=$(mmm_config_get hotkey)
+      [[ -n $combo ]] || combo="$MMM_DEFAULT_HOTKEY"
+      if mmm_binding_active "$combo"; then pass "Hyprland loaded both press and release binds for $MMM_COMBO_DISPLAY"; else fail "Hyprland has not loaded the binding for $combo"; fi
+    else
+      fail "no MuteMyMike block in $MMM_BINDINGS_FILE"
+    fi
+  fi
+
+  section "Browser gate"
+  local gate_enabled=""
+  if [[ -n ${json:-} ]]; then
+    gate_enabled=$(printf '%s' "$json" | jq -r '.gate.enabled // empty' 2>/dev/null || true)
+  fi
+  if [[ -z $gate_enabled ]]; then
+    gate_enabled=$(mmm_config_get browserGate 2>/dev/null || true)
+  fi
+  if [[ $gate_enabled == "false" ]]; then
+    pass "disabled in settings"
+  else
+    local found
+    found=$(ps -eo comm= 2>/dev/null | awk '{ n=$1; if (n ~ /^(brave(-browser)?|brave-browser-b|chrome|chromium(-browse)?|google-chrome(-s)?|msedge|microsoft-edge-?|vivaldi(-bin)?|opera(-gx)?)$/) { print n; exit } }')
+    if [[ -n $found ]]; then pass "Chromium-family browser running: $found"; else warn "no Chromium-family browser is running (PTT stays muted)"; fi
+  fi
+
+  section "Summary"
+  if (( failures > 0 )); then
+    printf '  %d failure(s), %d warning(s)\n' "$failures" "$warnings"
+    return 1
+  fi
+  printf '  healthy, %d warning(s)\n' "$warnings"
+}
+
+# ---------------------------------------------------------------------- main
+
+command="${1:-help}"
+shift || true
+
+case "$command" in
+  status|settings|mute|ptt-down|ptt-up|gate|overlay|pill|corner|duration|bind|unbind)
+    mmm_require_tools jq
+    ;;
+esac
+
+case "$command" in
+  status) mmm_cli_status "${1:-}" ;;
+  settings)
+    mmm_require_plugin
+    result=$(mmm_ipc openSettings "") || exit 1
+    [[ $result == "ok" ]] || mmm_die "could not open settings: $result"
+    ;;
+  mute)
+    mmm_require_plugin
+    result=$(mmm_ipc mute "") || exit 1
+    [[ $result == "ok" ]] || mmm_die "could not mute: $result"
+    mmm_log "Microphone muted."
+    ;;
+  ptt-down)
+    mmm_require_session
+    mmm_ipc pttDown "" || exit 1
+    ;;
+  ptt-up)
+    mmm_require_session
+    mmm_ipc pttUp "" || exit 1
+    ;;
+  gate) mmm_cli_gate "${1:-}" ;;
+  overlay|pill) mmm_cli_overlay "${1:-}" ;;
+  corner) mmm_cli_corner "${1:-}" ;;
+  duration) mmm_cli_duration "${1:-}" ;;
+  bind) mmm_cli_bind "${1:-}" ;;
+  unbind) mmm_cli_unbind ;;
+  doctor) mmm_cli_doctor ;;
+  version)
+    printf '%s %s\n' "$MMM_PLUGIN_NAME" "$(mmm_manifest_version "$MMM_ROOT_DIR/manifest.json")"
+    ;;
+  help|-h|--help) mmm_cli_usage ;;
+  *)
+    mmm_error "unknown command: $command"
+    printf '\n'
+    mmm_cli_usage >&2
+    exit 1
+    ;;
+esac

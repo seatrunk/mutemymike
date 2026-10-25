@@ -9,6 +9,10 @@
 publish/
 dist/
 
+# The Omarchy plugin ships its CLI and watchdog in bin/.
+!/MuteMyMike.Omarchy/bin/
+!/MuteMyMike.Omarchy/bin/**
+
 # Local agent / IDE artifacts
 .cursor/
 canvases/

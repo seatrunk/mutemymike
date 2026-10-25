@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# MuteMyMike fail-safe watchdog.
+#
+# Started for every push-to-talk press. If the Omarchy shell dies while the
+# microphone is live, or a key release never arrives, this child mutes the
+# current default source and exits 0. A normal release kills it with SIGTERM,
+# which exits before the mute below.
+
+set -u
+
+parent_pid="${1:-}"
+max_hold="${2:-300}"
+
+[[ $parent_pid =~ ^[0-9]+$ ]] || exit 2
+[[ $max_hold =~ ^[0-9]+$ ]] || max_hold=300
+(( max_hold > 0 )) || max_hold=300
+
+start=$SECONDS
+while kill -0 "$parent_pid" 2>/dev/null; do
+  (( SECONDS - start >= max_hold )) && break
+  sleep 0.25
+done
+
+if wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 >/dev/null 2>&1; then
+  exit 0
+fi
+exit 1

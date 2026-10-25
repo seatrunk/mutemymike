@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "mutemymike",
+  "name": "MuteMyMike",
+  "version": "1.0.0",
+  "author": "MuteMyMike contributors",
+  "license": "MIT",
+  "description": "Push-to-talk microphone gate for Omarchy. Hold Right Ctrl to talk; release to mute.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Main.qml"
+  }
+}

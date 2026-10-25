@@ -26,6 +26,7 @@ internal static class CgEventNative
     public const ulong NX_DEVICELALTKEYMASK = 0x00000020;
     public const ulong NX_DEVICERALTKEYMASK = 0x00000040;
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate IntPtr CGEventTapCallBack(IntPtr proxy, uint type, IntPtr eventRef, IntPtr userInfo);
 
     public static readonly IntPtr kCFBooleanTrue;
@@ -54,7 +55,7 @@ internal static class CgEventNative
         IntPtr userInfo);
 
     [DllImport(CoreGraphics)]
-    public static extern void CGEventTapEnable(IntPtr tap, bool enable);
+    public static extern void CGEventTapEnable(IntPtr tap, [MarshalAs(UnmanagedType.I1)] bool enable);
 
     [DllImport(CoreGraphics)]
     public static extern ulong CGEventGetIntegerValueField(IntPtr eventRef, uint field);
@@ -77,8 +78,13 @@ internal static class CgEventNative
     [DllImport(CoreFoundation)]
     public static extern void CFRelease(IntPtr cf);
 
+    // These APIs return CoreAudio/CoreFoundation style Boolean (one byte).
     [DllImport(ApplicationServices)]
+    [return: MarshalAs(UnmanagedType.I1)]
     public static extern bool AXIsProcessTrustedWithOptions(IntPtr options);
+
+    /// <summary>Checks Accessibility trust without showing another prompt.</summary>
+    public static bool IsAccessibilityTrusted() => AXIsProcessTrustedWithOptions(IntPtr.Zero);
 
     [DllImport(CoreFoundation)]
     public static extern IntPtr CFDictionaryCreate(

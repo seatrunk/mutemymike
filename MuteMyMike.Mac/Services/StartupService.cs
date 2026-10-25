@@ -48,20 +48,25 @@ public sealed class StartupService
             if (enabled)
             {
                 WritePlist();
-                RunLaunchCtl(allowFail: true, "bootstrap", GuiDomain, PlistPath);
+                // Do not bootstrap here: RunAtLoad would start a second copy
+                // immediately and trip the single-instance guard. launchd loads
+                // ~/Library/LaunchAgents at the next login, which is what this
+                // setting actually promises.
                 RunLaunchCtl(allowFail: true, "enable", $"{GuiDomain}/{Label}");
-                _log.Info("LaunchAgent created/bootstrapped");
+                _log.Info("LaunchAgent created (loads at next login)");
             }
             else
             {
-                RunLaunchCtl(allowFail: true, "bootout", GuiDomain, PlistPath);
+                // bootout would terminate the app when launchd started it.
+                // Disabling the label and removing the plist stops future
+                // launches without killing the current session.
                 RunLaunchCtl(allowFail: true, "disable", $"{GuiDomain}/{Label}");
                 if (File.Exists(PlistPath))
                 {
                     File.Delete(PlistPath);
                 }
 
-                _log.Info("LaunchAgent removed");
+                _log.Info("LaunchAgent removed (disabled)");
             }
         }
         catch (Exception ex)

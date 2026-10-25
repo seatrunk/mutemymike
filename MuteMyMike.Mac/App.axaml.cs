@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using MuteMyMike.Mac.Models;
+using MuteMyMike.Mac.Native;
 using MuteMyMike.Mac.Services;
 using MuteMyMike.Mac.Views;
 
@@ -28,6 +29,7 @@ public partial class App : Application
     private NativeMenuItem? _quitItem;
     private WindowIcon? _mutedIcon;
     private WindowIcon? _liveIcon;
+    private DispatcherTimer? _hotkeyRetryTimer;
     private DateTime _lastChromeHintUtc = DateTime.MinValue;
     private volatile bool _shuttingDown;
     private static Mutex? _mutex;
@@ -43,8 +45,9 @@ public partial class App : Application
             _mutex = new Mutex(true, "MuteMyMike.Mac.SingleInstance.v1", out var createdNew);
             if (!createdNew)
             {
-                ShowAlreadyRunningDialog();
-                desktop.Shutdown();
+                // Keep this instance alive until the dialog is dismissed; calling
+                // Shutdown() here would close the message before it is visible.
+                ShowAlreadyRunningDialog(desktop);
                 return;
             }
 
@@ -101,7 +104,10 @@ public partial class App : Application
         _chromeGate = new ChromeGateService(_log) { OnlyWhenChromeRunning = _config.ChromeGateEnabled };
         _startup = new StartupService(_log);
 
-        if (_config.LaunchAtStartup != _startup.IsEnabled())
+        // Refresh the LaunchAgent on every startup while it is enabled so a
+        // moved/renamed .app does not keep launching the old path. When it is
+        // disabled, remove any plist left behind.
+        if (_config.LaunchAtStartup || _startup.IsEnabled())
         {
             try
             {
@@ -155,8 +161,13 @@ public partial class App : Application
         if (!_hotkeys.TryRegister(_config, out var hotkeyError))
         {
             _log.Warn($"Initial PTT registration failed: {hotkeyError}");
-            _overlay.ShowHint("Allow Accessibility");
+            var accessibilityTrusted = CgEventNative.IsAccessibilityTrusted();
+            _overlay.ShowHint(accessibilityTrusted ? "Hotkey unavailable" : "Allow Accessibility");
             Dispatcher.UIThread.Post(OpenSettings);
+            if (!accessibilityTrusted)
+            {
+                StartHotkeyRetryTimer();
+            }
         }
 
         UpdateTrayTooltip(muted: true);
@@ -316,10 +327,76 @@ public partial class App : Application
                 _hotkeys.TryRegister(_config, out _);
             }
 
+            // Permission may simply not be granted yet. Keep watching for the
+            // TCC grant instead of requiring an app restart.
+            if (!CgEventNative.IsAccessibilityTrusted())
+            {
+                StartHotkeyRetryTimer();
+            }
+
             return error;
         }
 
+        StopHotkeyRetryTimer();
         return null;
+    }
+
+    private void StartHotkeyRetryTimer()
+    {
+        if (_hotkeyRetryTimer is not null)
+        {
+            return;
+        }
+
+        _hotkeyRetryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _hotkeyRetryTimer.Tick += (_, _) => RetryHotkey();
+        _hotkeyRetryTimer.Start();
+    }
+
+    private void RetryHotkey()
+    {
+        if (_shuttingDown || _hotkeys is null || _config is null)
+        {
+            StopHotkeyRetryTimer();
+            return;
+        }
+
+        if (_hotkeys.IsRegistered)
+        {
+            StopHotkeyRetryTimer();
+            return;
+        }
+
+        // Do not create (and re-prompt with) an event tap on every tick while
+        // the user is still in System Settings. Poll the TCC state instead.
+        if (!CgEventNative.IsAccessibilityTrusted())
+        {
+            return;
+        }
+
+        if (_hotkeys.TryRegister(_config, out var error))
+        {
+            _log?.Info("PTT event tap armed after Accessibility grant");
+            StopHotkeyRetryTimer();
+            if (_overlay is not null && _config.ShowOverlay)
+            {
+                _overlay.ShowHint("Push-to-talk ready");
+            }
+        }
+        else
+        {
+            // Trust is granted but the tap still failed (for example an invalid
+            // key or a rotated TCC grant). Stop polling instead of retrying and
+            // logging every two seconds; the user can re-apply the hotkey.
+            _log?.Warn($"PTT registration retry failed: {error}");
+            StopHotkeyRetryTimer();
+        }
+    }
+
+    private void StopHotkeyRetryTimer()
+    {
+        _hotkeyRetryTimer?.Stop();
+        _hotkeyRetryTimer = null;
     }
 
     private void OpenSettings()
@@ -350,6 +427,7 @@ public partial class App : Application
     private void Cleanup()
     {
         _shuttingDown = true;
+        StopHotkeyRetryTimer();
 
         try
         {
@@ -401,49 +479,70 @@ public partial class App : Application
         }
     }
 
-    private static void ShowAlreadyRunningDialog() =>
-        ShowMessage("MuteMyMike", "MuteMyMike is already running.\nCheck the menu bar.");
+    private static void ShowAlreadyRunningDialog(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        try
+        {
+            var window = BuildMessageWindow(
+                "MuteMyMike",
+                "MuteMyMike is already running.\nCheck the menu bar.");
+            // This instance has no tray, so shutting down with the dialog would
+            // make the window flash and disappear. Close the process only after
+            // the user dismisses it.
+            window.Closed += (_, _) => desktop.Shutdown();
+            window.Show();
+        }
+        catch
+        {
+            desktop.Shutdown();
+        }
+    }
 
     private static void ShowMessage(string title, string message)
     {
         try
         {
-            var ok = new Button
-            {
-                Content = "OK",
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 16, 0, 0),
-                MinWidth = 80
-            };
-
-            var window = new Window
-            {
-                Title = title,
-                Width = 380,
-                Height = 160,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                CanResize = false,
-                Content = new StackPanel
-                {
-                    Margin = new Thickness(20),
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = message,
-                            TextWrapping = TextWrapping.Wrap
-                        },
-                        ok
-                    }
-                }
-            };
-
-            ok.Click += (_, _) => window.Close();
-            window.Show();
+            BuildMessageWindow(title, message).Show();
         }
         catch
         {
             // ignored — tray-only environments
         }
+    }
+
+    private static Window BuildMessageWindow(string title, string message)
+    {
+        var ok = new Button
+        {
+            Content = "OK",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0),
+            MinWidth = 80
+        };
+
+        var window = new Window
+        {
+            Title = title,
+            Width = 380,
+            Height = 160,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            CanResize = false,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(20),
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = message,
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    ok
+                }
+            }
+        };
+
+        ok.Click += (_, _) => window.Close();
+        return window;
     }
 }

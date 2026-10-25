@@ -7,9 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### Omarchy 4.0.6 (`MuteMyMike.Omarchy`)
+- Native Quickshell shell plugin (no .NET or Python daemon) with `keepLoaded` panel
+- Push-to-talk through Hyprland press/release bindings and `omarchy-shell` IPC
+- WirePlumber `wpctl` as the single mute authority; fail-closed on external unmute,
+  device changes, shell exit, and lost key release
+- Short-lived watchdog child that mutes if the shell dies mid-press or a press
+  exceeds `failSafeHoldSeconds`
+- Browser gate for Chromium-family processes, corner status pill, settings panel
+- `mutemymike` CLI: status, settings, mute, gate, overlay, corner, duration,
+  bind/unbind, doctor, and version
+- Installer/uninstaller with backups, Lua syntax validation, Hyprland bind
+  verification, and plugin enable/disable
+
+### Fixed
+
+#### macOS (`MuteMyMike.Mac`)
+- Fixed the default-input CoreAudio selector: 1.0.0 used `0x64696E53` (`'dinS'`)
+  instead of `'dIn '` (`0x64496E20`), so no input device was ever bound and the
+  microphone never muted. Selectors are now encoded from their four-character
+  codes and verified when the audio service starts.
+- Fixed Boolean marshalling for `AudioObjectHasProperty`,
+  `AXIsProcessTrustedWithOptions`, and `CGEventTapEnable`, and marked the native
+  callbacks `cdecl`.
+- Accessibility grants are detected automatically (2-second retry); no app
+  restart is needed after enabling MuteMyMike in System Settings.
+- The “already running” dialog now stays visible until it is dismissed.
+- Launch at login no longer starts a second copy when enabled, no longer quits
+  the running app when disabled, and refreshes its path if the app is moved.
+- The status pill is now placed correctly on Retina displays.
+
 ### Packaging
 
 - macOS install-ready `.app` ZIP and DMG via `publish-mac.sh` (Apple Silicon)
+- macOS bundle version now follows the project version (`Info.plist` was static)
 - GitHub Actions release workflow attaches Windows + macOS packages to version tags
 
 ## [1.0.0] — 2026-07-20

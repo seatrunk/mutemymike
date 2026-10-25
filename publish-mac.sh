@@ -32,6 +32,10 @@ cp "$OUT/MuteMyMike" "$APP/Contents/MacOS/MuteMyMike"
 chmod +x "$APP/Contents/MacOS/MuteMyMike"
 cp "$ROOT/MuteMyMike.Mac/Resources/Info.plist" "$APP/Contents/Info.plist"
 
+# Keep the bundle version in sync with the csproj (the plist is a static template).
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
+
 # Optional AppIcon.icns from Assets/muted.png (tray-sized; upscaled for Finder).
 ICON_SRC="$ROOT/MuteMyMike.Mac/Assets/muted.png"
 if [[ -f "$ICON_SRC" ]] && command -v sips >/dev/null && command -v iconutil >/dev/null; then
@@ -72,6 +76,9 @@ Notes
   • Apple Silicon (arm64) only — macOS 13+
   • Mutes the default microphone input for all apps on that device
   • Config/logs: ~/Library/Application Support/MuteMyMike/
+  • Updating from v1.0.0? Remove MuteMyMike from Privacy & Security →
+    Accessibility and add it again. Unsigned builds change identity between
+    releases, so the old grant does not carry over.
 EOF
 
 echo "==> Creating ZIP..."

@@ -124,13 +124,18 @@ public partial class StatusOverlay : Window
     private void PositionToCorner()
     {
         var screen = Screens?.Primary?.WorkingArea ?? new PixelRect(0, 0, 1280, 800);
+        // WorkingArea and Window.Position are physical pixels; Width/Height are
+        // device-independent, so scale them on Retina displays.
+        var scaling = Screens?.Primary?.Scaling ?? 1.0;
+        var width = (int)Math.Round(Width * scaling);
+        var height = (int)Math.Round(Height * scaling);
         const int margin = 20;
         var x = _corner is OverlayCorner.TopLeft or OverlayCorner.BottomLeft
             ? screen.X + margin
-            : screen.X + screen.Width - (int)Width - margin;
+            : screen.X + screen.Width - width - margin;
         var y = _corner is OverlayCorner.TopLeft or OverlayCorner.TopRight
             ? screen.Y + margin
-            : screen.Y + screen.Height - (int)Height - margin;
+            : screen.Y + screen.Height - height - margin;
         Position = new PixelPoint(x, y);
     }
 }
