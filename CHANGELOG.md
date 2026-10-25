@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+#### Omarchy 4.0.6 (`MuteMyMike.Omarchy`)
+- Push-to-talk with a bare modifier (Left Alt, Right Ctrl, …) no longer leaves
+  the microphone live after release. The press bind stays at modmask 0, while
+  the release bind now carries the modifier's own mask (`ALT + Alt_L`); Hyprland
+  does not match a mod-only release against a bind with modmask 0.
+
 #### macOS (`MuteMyMike.Mac`)
 - Fixed the default-input CoreAudio selector: 1.0.0 used `0x64696E53` (`'dinS'`)
   instead of `'dIn '` (`0x64496E20`), so no input device was ever bound and the

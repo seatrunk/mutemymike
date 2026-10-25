@@ -78,6 +78,10 @@ Hyprland release bind --> omarchy-shell -q shell call mutemymike pttUp
 - **Release watchdog**: `bin/ptt-watchdog` is a short-lived child started on
   every press. It mutes and exits if the shell dies or the press exceeds
   `failSafeHoldSeconds`.
+- **Bare modifiers**: Hyprland fires a modifier's press bind at modmask 0 but
+  only matches its release bind when the modifier's own mask is present, so
+  the release line is generated as `ALT + Alt_L` (or the equivalent). This is
+  what guarantees `pttUp` runs when Left Alt or Right Ctrl is released.
 - **UI**: a small corner-anchored `PanelWindow` for the pill and a full-screen
   `PanelWindow` with exclusive keyboard focus for settings. Both are
   layer-shell surfaces; the pill's input region is empty (click-through).

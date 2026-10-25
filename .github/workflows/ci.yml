@@ -80,10 +80,21 @@ jobs:
             mmm_parse_combo "SUPER + SHIFT + M"
             [[ $MMM_COMBO == "SUPER + SHIFT + M" ]]
             [[ $MMM_COMBO_MODMASK == 65 ]]
+            [[ $MMM_COMBO_RELEASE == "SUPER + SHIFT + M" ]]
+            [[ $MMM_COMBO_RELEASE_MODMASK == 65 ]]
+            mmm_parse_combo "Control_R"
+            [[ $MMM_COMBO == "Control_R" ]]
+            [[ $MMM_COMBO_MODMASK == 0 ]]
+            [[ $MMM_COMBO_RELEASE == "CTRL + Control_R" ]]
+            [[ $MMM_COMBO_RELEASE_MODMASK == 4 ]]
+            mmm_parse_combo "Alt_L"
+            [[ $MMM_COMBO_RELEASE == "ALT + Alt_L" ]]
+            [[ $MMM_COMBO_RELEASE_MODMASK == 8 ]]
             ! mmm_parse_combo "CTRL + CTRL + M" 2>/dev/null
             ! mmm_parse_combo "CTRL+" 2>/dev/null
             mmm_ensure_config
             mmm_write_binding_block Control_R
+            grep -Fq 'o.bind("CTRL + Control_R", "MuteMyMike: release to mute"' "$MMM_BINDINGS_FILE"
             luac -p "$MMM_BINDINGS_FILE"
             mmm_remove_binding_block
             ! grep -Fq -- "$MMM_MARKER_BEGIN" "$MMM_BINDINGS_FILE"

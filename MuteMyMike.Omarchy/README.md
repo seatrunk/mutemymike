@@ -75,6 +75,11 @@ loaded, enables the plugin, waits for its IPC target, and mutes the microphone.
 > Wayland does not allow an application to install a global keyboard hook.
 > The key binding is therefore a normal Hyprland binding that calls
 > `omarchy-shell -q shell call mutemymike pttDown/pttUp`.
+>
+> For a bare modifier (Left Alt, Right Ctrl, …) the press bind stays at
+> modmask 0, while the release bind carries the modifier's own mask
+> (`ALT + Alt_L`). Hyprland does not match a mod-only release against a bind
+> with modmask 0, so without that mask the microphone would stay live.
 
 ---
 

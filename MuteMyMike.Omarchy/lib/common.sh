@@ -200,6 +200,19 @@ mmm_mod_mask() {
   esac
 }
 
+# Modifier token owned by a modifier keysym, if it is one. Hyprland needs this
+# on release binds for bare modifiers: with modmask 0 the press fires but the
+# release never matches. See "Modifiers only" in the Hyprland binds docs.
+mmm_key_modifier() {
+  case "$1" in
+    Alt_L|Alt_R) printf 'ALT\n' ;;
+    Control_L|Control_R) printf 'CTRL\n' ;;
+    Shift_L|Shift_R) printf 'SHIFT\n' ;;
+    Super_L|Super_R) printf 'SUPER\n' ;;
+    *) return 1 ;;
+  esac
+}
+
 mmm_mod_display() {
   case "$1" in
     SHIFT) printf 'Shift\n' ;;
@@ -213,10 +226,17 @@ mmm_mod_display() {
 }
 
 # Parse "SUPER + SHIFT + M" (or a bare keysym such as Control_R) into:
-#   MMM_COMBO          canonical Hyprland string
-#   MMM_COMBO_DISPLAY  human label
-#   MMM_COMBO_MODMASK  integer modifier mask
-#   MMM_COMBO_KEY      keysym name
+#   MMM_COMBO                 canonical Hyprland string for the press bind
+#   MMM_COMBO_DISPLAY         human label
+#   MMM_COMBO_MODMASK         integer modifier mask for the press bind
+#   MMM_COMBO_KEY             keysym name
+#   MMM_COMBO_RELEASE         Hyprland string for the release bind
+#   MMM_COMBO_RELEASE_MODMASK integer modifier mask for the release bind
+#
+# For a bare modifier the release combo carries the modifier's own mask
+# (e.g. "ALT + Alt_L"), because Hyprland does not match a mod-only release
+# against a bind with modmask 0. The press bind keeps modmask 0 so it fires
+# before the modifier is registered.
 mmm_parse_combo() {
   local raw="${1:-}"
   raw="${raw//[[:space:]]/}"
@@ -285,12 +305,28 @@ mmm_parse_combo() {
   if [[ -n $combo ]]; then combo+=" + "; fi
   combo+="$key"
   display_parts+=("$(mmm_key_display "$key")")
+  MMM_COMBO_DISPLAY=$(printf '%s + ' "${display_parts[@]}")
+  MMM_COMBO_DISPLAY="${MMM_COMBO_DISPLAY% + }"
 
   MMM_COMBO="$combo"
   MMM_COMBO_MODMASK="$mask"
   MMM_COMBO_KEY="$key"
-  MMM_COMBO_DISPLAY=$(printf '%s + ' "${display_parts[@]}")
-  MMM_COMBO_DISPLAY="${MMM_COMBO_DISPLAY% + }"
+
+  MMM_COMBO_RELEASE="$combo"
+  MMM_COMBO_RELEASE_MODMASK="$mask"
+  local key_mod key_mod_in_combo=0
+  if key_mod=$(mmm_key_modifier "$key"); then
+    for mod in "${mods[@]}"; do
+      if [[ $mod == "$key_mod" ]]; then
+        key_mod_in_combo=1
+        break
+      fi
+    done
+    if (( ! key_mod_in_combo )); then
+      MMM_COMBO_RELEASE="$key_mod + $combo"
+      MMM_COMBO_RELEASE_MODMASK=$((mask + $(mmm_mod_mask "$key_mod")))
+    fi
+  fi
   return 0
 }
 
@@ -308,15 +344,21 @@ mmm_lua_escape() {
 }
 
 mmm_binding_block() {
-  local combo="$1" escaped
+  local combo="$1" release_combo="${2:-$1}" escaped release_escaped release_note=""
   escaped=$(mmm_lua_escape "$combo")
+  release_escaped=$(mmm_lua_escape "$release_combo")
+  if [[ $release_combo != "$combo" ]]; then
+    release_note="-- A bare modifier needs its own mask on the release bind; Hyprland
+-- does not match a mod-only release against modmask 0.
+"
+  fi
   cat <<EOF
 $MMM_MARKER_BEGIN
 -- Managed by $MMM_PLUGIN_NAME. Do not edit this block by hand.
 -- Change the key with: mutemymike bind "<key>"
 -- Remove it with: mutemymike unbind
 o.bind("$escaped", "$MMM_PTT_DESCRIPTION", "omarchy-shell -q shell call $MMM_PLUGIN_ID pttDown ''", { ["repeat"] = false })
-o.bind("$escaped", "$MMM_PTT_RELEASE_DESCRIPTION", "omarchy-shell -q shell call $MMM_PLUGIN_ID pttUp ''", { release = true })
+${release_note}o.bind("$release_escaped", "$MMM_PTT_RELEASE_DESCRIPTION", "omarchy-shell -q shell call $MMM_PLUGIN_ID pttUp ''", { release = true })
 $MMM_MARKER_END
 EOF
 }
@@ -365,7 +407,7 @@ mmm_write_binding_block() {
   {
     cat "$stripped"
     printf '\n'
-    mmm_binding_block "$MMM_COMBO"
+    mmm_binding_block "$MMM_COMBO" "$MMM_COMBO_RELEASE"
   } >"$merged"
   rm -f -- "$stripped"
 
@@ -428,37 +470,44 @@ mmm_reload_hyprland() {
 }
 
 # True when both the press and release binds are present with the expected
-# release flags. The key and modmask check catches a stale block for another key.
+# release flags and masks. The key and modmask checks catch a stale block for
+# another key; the release bind may use a different mask for bare modifiers.
 mmm_binding_active() {
   mmm_have hyprctl && mmm_have jq || return 1
   mmm_parse_combo "$1" || return 1
   hyprctl -j binds 2>/dev/null | jq -e \
     --arg key "$MMM_COMBO_KEY" \
     --argjson mask "$MMM_COMBO_MODMASK" \
+    --argjson releaseMask "$MMM_COMBO_RELEASE_MODMASK" \
     --arg press "$MMM_PTT_DESCRIPTION" \
     --arg release "$MMM_PTT_RELEASE_DESCRIPTION" '
-      def matches($description; $isRelease):
+      def matches($description; $isRelease; $mask):
         any(.[];
           (.release == $isRelease)
           and ((.key // "" | ascii_upcase) == ($key | ascii_upcase))
           and (.modmask == $mask)
           and (.description == $description));
-      matches($press; false) and matches($release; true)
+      matches($press; false; $mask) and matches($release; true; $releaseMask)
     ' >/dev/null 2>&1
 }
 
-# List existing binds on the same key that MuteMyMike would shadow.
+# List existing binds on the same key that MuteMyMike would shadow. The
+# release bind can carry a different mask for bare modifiers, so check both.
 mmm_binding_conflicts() {
   mmm_have hyprctl && mmm_have jq || return 1
   mmm_parse_combo "$1" || return 1
   hyprctl -j binds 2>/dev/null | jq -r \
     --arg key "$MMM_COMBO_KEY" \
-    --argjson mask "$MMM_COMBO_MODMASK" '
-      .[]
-      | select(.modmask == $mask)
-      | select(((.key // "") | ascii_upcase) == ($key | ascii_upcase))
-      | select((.description // "") | startswith("MuteMyMike:") | not)
-      | "\(.description // "(no description)")\(if .release then " (release)" else "" end)"
+    --argjson mask "$MMM_COMBO_MODMASK" \
+    --argjson releaseMask "$MMM_COMBO_RELEASE_MODMASK" '
+      def hits($mask):
+        .[]
+        | select(.modmask == $mask)
+        | select(((.key // "") | ascii_upcase) == ($key | ascii_upcase))
+        | select((.description // "") | startswith("MuteMyMike:") | not)
+        | "\(.description // "(no description)")\(if .release then " (release)" else "" end)";
+      hits($mask),
+      (if $releaseMask != $mask then hits($releaseMask) else empty end)
     ' 2>/dev/null
 }
 
