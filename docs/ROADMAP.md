@@ -6,7 +6,7 @@ Ideas for after **v1.0.0**. Order is a suggestion, not a commitment.
 
 - [ ] Signed Windows release (Authenticode) to reduce SmartScreen prompts
 - [ ] Notarized / signed macOS `.app` for Gatekeeper (ZIP/DMG packaging already ships)
-- [x] GitHub Actions: build Windows on `windows-latest`, macOS arm64 on `macos-14`
+- [x] CI builds Windows on `windows-latest` and macOS arm64 on `macos-15`
 - [x] Native Omarchy 4.0.6 plugin (Quickshell + Hyprland binding + watchdog)
 - [ ] In-app “Open log folder” / “Copy diagnostics” for support
 - [ ] Toggle-mute mode alongside push-to-talk

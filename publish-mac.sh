@@ -95,22 +95,37 @@ cp "$DIST/FIRST_RUN.txt" "$STAGE/FIRST_RUN.txt"
   else
     zip -qry "$ZIP" MuteMyMike.app FIRST_RUN.txt
   fi
-)
+) &
+zip_pid=$!
 
-if command -v hdiutil >/dev/null; then
+# Both packagers read the signed bundle and use separate staging directories.
+(
+  if ! command -v hdiutil >/dev/null; then
+    exit 0
+  fi
   echo "==> Creating DMG..."
   DMG_ROOT="$DIST/dmgroot"
-  rm -rf "$DMG_ROOT"
   mkdir -p "$DMG_ROOT"
   cp -R "$APP" "$DMG_ROOT/MuteMyMike.app"
   cp "$DIST/FIRST_RUN.txt" "$DMG_ROOT/FIRST_RUN.txt"
   ln -s /Applications "$DMG_ROOT/Applications"
+  # Leave room for filesystem metadata when hdiutil underestimates the image.
+  payload_kib=$(du -sk "$DMG_ROOT" | cut -f1)
   hdiutil create \
     -volname "MuteMyMike $VERSION" \
     -srcfolder "$DMG_ROOT" \
+    -size "$(( (payload_kib + 1023) / 1024 + 64 ))m" \
     -ov -format UDZO \
     "$DMG"
   rm -rf "$DMG_ROOT"
+) &
+dmg_pid=$!
+
+status=0
+wait "$zip_pid" || status=1
+wait "$dmg_pid" || status=1
+if (( status != 0 )); then
+  exit "$status"
 fi
 
 rm -rf "$STAGE"

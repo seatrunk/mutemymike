@@ -15,6 +15,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-net8-${{ hashFiles('**/*.csproj') }}
       - name: Build solution
         run: dotnet build MuteMyMike.sln -c Release --verbosity minimal
       - name: Publish Windows
@@ -31,16 +36,23 @@ jobs:
           path: artifacts/MuteMyMike-win-x64.zip
 
   build-macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-net8-${{ hashFiles('**/*.csproj') }}
       - name: Package macOS app (ZIP + DMG)
         run: |
           chmod +x publish-mac.sh
           ./publish-mac.sh
+          unzip -tq publish/dist/MuteMyMike-macos-arm64.zip
+          hdiutil verify publish/dist/MuteMyMike-macos-arm64.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: MuteMyMike-macos-arm64
@@ -55,8 +67,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install validation tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y jq lua5.4
+          if ! command -v jq >/dev/null || ! command -v luac5.4 >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y jq lua5.4
+          fi
           sudo ln -sf "$(command -v luac5.4)" /usr/local/bin/luac
       - name: Shell syntax
         run: |
