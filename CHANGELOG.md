@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Packaging
 
+- CI uses the macOS 15 arm64 image, reuses NuGet packages on each platform
+  and installs Linux validation tools only when missing.
 - macOS install-ready `.app` ZIP and DMG via `publish-mac.sh` (Apple Silicon)
 - macOS bundle version now follows the project version (`Info.plist` was static)
 - GitHub Actions release workflow attaches Windows + macOS packages to version tags
