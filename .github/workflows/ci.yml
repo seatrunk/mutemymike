@@ -51,6 +51,8 @@ jobs:
         run: |
           chmod +x publish-mac.sh
           ./publish-mac.sh
+          unzip -tq publish/dist/MuteMyMike-macos-arm64.zip
+          hdiutil verify publish/dist/MuteMyMike-macos-arm64.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: MuteMyMike-macos-arm64
